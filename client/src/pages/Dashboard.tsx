@@ -4,29 +4,110 @@ import { ShoppingCart, Database, TrendingUp, Plus, List } from "lucide-react";
 import { AddItemDialog } from "@/components/AddItemDialog";
 import { CreateListDialog } from "@/components/CreateListDialog";
 import { useState } from "react";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { queryClient } from "@/lib/queryClient";
+import { apiRequest } from "@/lib/api";
+import type { ShoppingList, Item, Category } from "@shared/schema";
+import { useToast } from "@/hooks/use-toast";
 
 export default function Dashboard() {
-  //todo: remove mock functionality
-  const [stats] = useState({
-    activeItems: 12,
-    totalItems: 48,
-    weeklyPurchases: 8,
-    activeLists: 3,
+  const { toast } = useToast();
+
+  const { data: lists = [] } = useQuery<ShoppingList[]>({
+    queryKey: ['/api/shopping-lists'],
   });
 
-  const [customCategories, setCustomCategories] = useState<string[]>([]);
+  const { data: items = [] } = useQuery<Item[]>({
+    queryKey: ['/api/items'],
+  });
 
-  const handleAddItem = (name: string, category: string) => {
-    console.log("Adding item:", name, category);
+  const { data: categories = [] } = useQuery<Category[]>({
+    queryKey: ['/api/categories'],
+  });
+
+  const createCategoryMutation = useMutation({
+    mutationFn: (name: string) => 
+      apiRequest('/api/categories', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name }),
+      }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/categories'] });
+      toast({ title: "Category created successfully" });
+    },
+    onError: (error: Error) => {
+      toast({ 
+        title: "Failed to create category", 
+        description: error.message,
+        variant: "destructive" 
+      });
+    },
+  });
+
+  const createItemMutation = useMutation({
+    mutationFn: async ({ name, categoryId }: { name: string; categoryId: string }) =>
+      apiRequest('/api/items', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, categoryId }),
+      }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/items'] });
+      toast({ title: "Item created successfully" });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Failed to create item",
+        description: error.message,
+        variant: "destructive"
+      });
+    },
+  });
+
+  const createListMutation = useMutation({
+    mutationFn: (name: string) =>
+      apiRequest('/api/shopping-lists', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name }),
+      }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/shopping-lists'] });
+      toast({ title: "Shopping list created successfully" });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Failed to create shopping list",
+        description: error.message,
+        variant: "destructive"
+      });
+    },
+  });
+
+  const handleAddItem = async (name: string, categoryName: string) => {
+    const category = categories.find(c => c.name === categoryName);
+    if (!category) {
+      toast({
+        title: "Category not found",
+        description: "Please select a valid category",
+        variant: "destructive"
+      });
+      return;
+    }
+    createItemMutation.mutate({ name, categoryId: category.id });
   };
 
   const handleCreateCategory = (name: string) => {
-    setCustomCategories([...customCategories, name]);
+    createCategoryMutation.mutate(name);
   };
 
   const handleCreateList = (name: string) => {
-    console.log("Creating list:", name);
+    createListMutation.mutate(name);
   };
+
+  // Calculate total items in all lists
+  const totalListItems = lists.reduce((sum, list) => sum + (list as any).itemCount || 0, 0);
 
   return (
     <div className="space-y-6">
@@ -41,7 +122,7 @@ export default function Dashboard() {
           <CreateListDialog onCreateList={handleCreateList} />
           <AddItemDialog 
             onAdd={handleAddItem}
-            categories={customCategories}
+            categories={categories.map(c => c.name)}
             onCreateCategory={handleCreateCategory}
           />
         </div>
@@ -51,11 +132,11 @@ export default function Dashboard() {
         <Card className="p-6">
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-sm text-muted-foreground">Active Lists</p>
+              <p className="text-sm text-muted-foreground">Shopping Lists</p>
               <p className="text-3xl font-semibold mt-2" data-testid="text-active-lists">
-                {stats.activeLists}
+                {lists.length}
               </p>
-              <p className="text-xs text-muted-foreground mt-1">shopping lists</p>
+              <p className="text-xs text-muted-foreground mt-1">active lists</p>
             </div>
             <div className="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center">
               <List className="h-6 w-6 text-primary" />
@@ -68,7 +149,7 @@ export default function Dashboard() {
             <div>
               <p className="text-sm text-muted-foreground">Total Items</p>
               <p className="text-3xl font-semibold mt-2" data-testid="text-active-items">
-                {stats.activeItems}
+                {totalListItems}
               </p>
               <p className="text-xs text-muted-foreground mt-1">to buy</p>
             </div>
@@ -83,7 +164,7 @@ export default function Dashboard() {
             <div>
               <p className="text-sm text-muted-foreground">In Database</p>
               <p className="text-3xl font-semibold mt-2" data-testid="text-total-items">
-                {stats.totalItems}
+                {items.length}
               </p>
               <p className="text-xs text-muted-foreground mt-1">unique items</p>
             </div>
@@ -96,11 +177,11 @@ export default function Dashboard() {
         <Card className="p-6">
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-sm text-muted-foreground">This Week</p>
-              <p className="text-3xl font-semibold mt-2" data-testid="text-weekly-purchases">
-                {stats.weeklyPurchases}
+              <p className="text-sm text-muted-foreground">Categories</p>
+              <p className="text-3xl font-semibold mt-2" data-testid="text-categories">
+                {categories.length}
               </p>
-              <p className="text-xs text-muted-foreground mt-1">purchased</p>
+              <p className="text-xs text-muted-foreground mt-1">available</p>
             </div>
             <div className="w-12 h-12 rounded-full bg-muted flex items-center justify-center">
               <TrendingUp className="h-6 w-6 text-muted-foreground" />
@@ -134,26 +215,6 @@ export default function Dashboard() {
               </div>
             </a>
           </Button>
-        </div>
-      </Card>
-
-      <Card className="p-6">
-        <h2 className="text-lg font-semibold mb-4">Recent Activity</h2>
-        <div className="space-y-3">
-          {/*todo: remove mock functionality*/}
-          {[
-            { item: "Milk", action: "purchased from Costco", time: "2 hours ago" },
-            { item: "Bread", action: "purchased from Safeway", time: "5 hours ago" },
-            { item: "Eggs", action: "added to Costco list", time: "1 day ago" },
-          ].map((activity, i) => (
-            <div key={i} className="flex items-center justify-between py-2 border-b last:border-b-0">
-              <div>
-                <p className="font-medium text-sm">{activity.item}</p>
-                <p className="text-xs text-muted-foreground">{activity.action}</p>
-              </div>
-              <p className="text-xs text-muted-foreground">{activity.time}</p>
-            </div>
-          ))}
         </div>
       </Card>
     </div>
