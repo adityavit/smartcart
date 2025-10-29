@@ -18,23 +18,30 @@ interface Item {
   category: string;
   frequency: string;
   lastPurchased: string;
-  inList: boolean;
+  inLists: string[];
 }
 
 export default function ItemDatabase() {
   const [searchQuery, setSearchQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("all");
+  const [customCategories, setCustomCategories] = useState<string[]>([]);
 
   //todo: remove mock functionality
+  const availableLists = [
+    { id: "1", name: "Costco" },
+    { id: "2", name: "Safeway" },
+    { id: "3", name: "Weekly Groceries" },
+  ];
+
   const [items, setItems] = useState<Item[]>([
-    { id: "1", name: "Milk", category: "Dairy", frequency: "Weekly", lastPurchased: "2 days ago", inList: true },
-    { id: "2", name: "Eggs", category: "Dairy", frequency: "Weekly", lastPurchased: "1 day ago", inList: true },
-    { id: "3", name: "Apples", category: "Produce", frequency: "Weekly", lastPurchased: "3 days ago", inList: false },
-    { id: "4", name: "Chicken Breast", category: "Meat", frequency: "Bi-weekly", lastPurchased: "1 week ago", inList: false },
-    { id: "5", name: "Bread", category: "Bakery", frequency: "Weekly", lastPurchased: "2 days ago", inList: false },
-    { id: "6", name: "Yogurt", category: "Dairy", frequency: "Weekly", lastPurchased: "5 days ago", inList: false },
-    { id: "7", name: "Bananas", category: "Produce", frequency: "Weekly", lastPurchased: "1 day ago", inList: true },
-    { id: "8", name: "Pasta", category: "Pantry", frequency: "Monthly", lastPurchased: "2 weeks ago", inList: false },
+    { id: "1", name: "Milk", category: "Dairy", frequency: "Weekly", lastPurchased: "2 days ago", inLists: ["1"] },
+    { id: "2", name: "Eggs", category: "Dairy", frequency: "Weekly", lastPurchased: "1 day ago", inLists: ["1"] },
+    { id: "3", name: "Apples", category: "Produce", frequency: "Weekly", lastPurchased: "3 days ago", inLists: ["2"] },
+    { id: "4", name: "Chicken Breast", category: "Meat", frequency: "Bi-weekly", lastPurchased: "1 week ago", inLists: ["1"] },
+    { id: "5", name: "Bread", category: "Bakery", frequency: "Weekly", lastPurchased: "2 days ago", inLists: ["2"] },
+    { id: "6", name: "Yogurt", category: "Dairy", frequency: "Weekly", lastPurchased: "5 days ago", inLists: [] },
+    { id: "7", name: "Bananas", category: "Produce", frequency: "Weekly", lastPurchased: "1 day ago", inLists: ["2"] },
+    { id: "8", name: "Pasta", category: "Pantry", frequency: "Monthly", lastPurchased: "2 weeks ago", inLists: [] },
   ]);
 
   const handleAddItem = (name: string, category: string) => {
@@ -44,28 +51,48 @@ export default function ItemDatabase() {
       category,
       frequency: "New",
       lastPurchased: "Never",
-      inList: false,
+      inLists: [],
     };
     setItems([...items, newItem]);
   };
 
-  const handleToggleList = (id: string) => {
-    setItems(items.map(item =>
-      item.id === id ? { ...item, inList: !item.inList } : item
-    ));
+  const handleCreateCategory = (name: string) => {
+    setCustomCategories([...customCategories, name]);
+  };
+
+  const handleAddToList = (itemId: string, listId: string) => {
+    setItems(
+      items.map((item) =>
+        item.id === itemId
+          ? { ...item, inLists: [...item.inLists, listId] }
+          : item
+      )
+    );
+  };
+
+  const handleRemoveFromList = (itemId: string, listId: string) => {
+    setItems(
+      items.map((item) =>
+        item.id === itemId
+          ? { ...item, inLists: item.inLists.filter((id) => id !== listId) }
+          : item
+      )
+    );
   };
 
   const handleDelete = (id: string) => {
-    setItems(items.filter(item => item.id !== id));
+    setItems(items.filter((item) => item.id !== id));
   };
 
-  const filteredItems = items.filter(item => {
+  const filteredItems = items.filter((item) => {
     const matchesSearch = item.name.toLowerCase().includes(searchQuery.toLowerCase());
     const matchesCategory = categoryFilter === "all" || item.category === categoryFilter;
     return matchesSearch && matchesCategory;
   });
 
-  const categories = ["all", ...Array.from(new Set(items.map(item => item.category)))];
+  const defaultCategories = ["Dairy", "Produce", "Meat", "Pantry", "Household", "Beverages", "Frozen", "Bakery"];
+  const allCategories = [...defaultCategories, ...customCategories];
+  const categories = ["all", ...Array.from(new Set(items.map((item) => item.category)))];
 
   return (
     <div className="space-y-6">
@@ -76,7 +103,11 @@ export default function ItemDatabase() {
             Manage your frequently purchased items
           </p>
         </div>
-        <AddItemDialog onAdd={handleAddItem} />
+        <AddItemDialog 
+          onAdd={handleAddItem} 
+          categories={customCategories}
+          onCreateCategory={handleCreateCategory}
+        />
       </div>
 
       <div className="flex flex-col sm:flex-row gap-4">
@@ -90,7 +121,7 @@ export default function ItemDatabase() {
             <SelectValue placeholder="All categories" />
           </SelectTrigger>
           <SelectContent>
-            {categories.map(cat => (
+            {categories.map((cat) => (
               <SelectItem key={cat} value={cat}>
                 {cat === "all" ? "All categories" : cat}
               </SelectItem>
@@ -113,16 +144,17 @@ export default function ItemDatabase() {
         />
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {filteredItems.map(item => (
+          {filteredItems.map((item) => (
             <ItemCard
               key={item.id}
               name={item.name}
               category={item.category}
               frequency={item.frequency}
               lastPurchased={item.lastPurchased}
-              inList={item.inList}
-              onAddToList={() => handleToggleList(item.id)}
-              onRemoveFromList={() => handleToggleList(item.id)}
+              inLists={item.inLists}
+              availableLists={availableLists}
+              onAddToList={(listId) => handleAddToList(item.id, listId)}
+              onRemoveFromList={(listId) => handleRemoveFromList(item.id, listId)}
               onEdit={() => console.log("Edit", item.id)}
               onDelete={() => handleDelete(item.id)}
             />

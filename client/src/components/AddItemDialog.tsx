@@ -18,27 +18,32 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-
-const categories = [
-  "Dairy",
-  "Produce",
-  "Meat",
-  "Pantry",
-  "Household",
-  "Beverages",
-  "Frozen",
-  "Bakery",
-];
+import { CreateCategoryDialog } from "./CreateCategoryDialog";
 
 interface AddItemDialogProps {
   onAdd: (name: string, category: string) => void;
   trigger?: React.ReactNode;
+  categories?: string[];
+  onCreateCategory?: (name: string) => void;
 }
 
-export function AddItemDialog({ onAdd, trigger }: AddItemDialogProps) {
+export function AddItemDialog({ onAdd, trigger, categories = [], onCreateCategory }: AddItemDialogProps) {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [category, setCategory] = useState("");
+
+  const defaultCategories = [
+    "Dairy",
+    "Produce",
+    "Meat",
+    "Pantry",
+    "Household",
+    "Beverages",
+    "Frozen",
+    "Bakery",
+  ];
+
+  const allCategories = [...defaultCategories, ...categories];
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -79,13 +84,18 @@ export function AddItemDialog({ onAdd, trigger }: AddItemDialogProps) {
             />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="category">Category</Label>
+            <div className="flex items-center justify-between">
+              <Label htmlFor="category">Category</Label>
+              {onCreateCategory && (
+                <CreateCategoryDialog onCreateCategory={onCreateCategory} />
+              )}
+            </div>
             <Select value={category} onValueChange={setCategory}>
               <SelectTrigger id="category" data-testid="select-category">
                 <SelectValue placeholder="Select a category" />
               </SelectTrigger>
               <SelectContent>
-                {categories.map((cat) => (
+                {allCategories.map((cat) => (
                   <SelectItem key={cat} value={cat}>
                     {cat}
                   </SelectItem>
